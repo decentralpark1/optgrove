@@ -1,0 +1,5 @@
+name: Convert option values with `type`
+module: src/optgrove/parser.py
+base: 3f3b15c
+steps:
+  - run: python check.py value-types

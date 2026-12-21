@@ -1,0 +1,5 @@
+name: Restrict an option to a set of choices
+module: src/optgrove/parser.py
+base: 3f3b15c
+steps:
+  - run: python check.py value-choices

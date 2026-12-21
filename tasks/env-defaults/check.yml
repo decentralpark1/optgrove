@@ -1,0 +1,5 @@
+name: Read option defaults from environment variables
+module: src/optgrove/parser.py
+base: 3f3b15c
+steps:
+  - run: python check.py env-defaults
