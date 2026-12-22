@@ -1,5 +1,7 @@
 """Read command-line options: flags, options that take a value, and the arguments left over."""
 
+import os
+
 
 class OptionError(Exception):
     """An option that cannot be defined, or a command line that cannot be read."""
@@ -8,7 +10,7 @@ class OptionError(Exception):
 class Option:
     """One option. A flag is on or off; a value option takes one argument."""
 
-    def __init__(self, name, short=None, value=False, default=None, help=""):
+    def __init__(self, name, short=None, value=False, default=None, help="", env=None):
         if not name or name.startswith("-") or any(char in name for char in "= \t"):
             raise OptionError("invalid option name: %r" % (name,))
         if short is not None and (len(short) != 1 or short in "-= "):
@@ -18,6 +20,7 @@ class Option:
         self.value = value
         self.default = default if value else bool(default)
         self.help = help
+        self.env = env
 
     @property
     def key(self):
@@ -41,10 +44,11 @@ class Option:
 class Parser:
     """A set of options, and the code that reads a command line against them."""
 
-    def __init__(self, prog, description=""):
+    def __init__(self, prog, description="", environ=None):
         self.prog = prog
         self.description = description
         self.options = []
+        self.environ = environ
 
     def add_option(self, name, short=None, **settings):
         """Define an option and return it. The settings are those of `Option`."""
@@ -76,6 +80,27 @@ class Parser:
     def store(self, values, option, value):
         values[option.key] = value
 
+    def _apply_environ(self, values):
+        """Apply environment variable defaults to values."""
+        environ = self.environ if self.environ is not None else os.environ
+        for option in self.options:
+            if option.env:
+                text = environ.get(option.env, "")
+                if text:
+                    if option.value:
+                        values[option.key] = text
+                    else:
+                        normalized = text.strip().lower()
+                        if normalized in ("1", "true", "yes", "on"):
+                            values[option.key] = True
+                        elif normalized in ("0", "false", "no", "off"):
+                            values[option.key] = False
+                        else:
+                            raise OptionError(
+                                "environment variable %s: invalid value %r"
+                                % (option.env, text)
+                            )
+
     def parse(self, argv):
         """Read `argv` (without the program name).
 
@@ -84,6 +109,7 @@ class Parser:
         line that cannot be read.
         """
         values = self.defaults()
+        self._apply_environ(values)
         rest = []
         args = list(argv)
         while args:
@@ -127,5 +153,12 @@ class Parser:
             width = max(len(option.spelling()) for option in self.options)
             lines += ["", "options:"]
             for option in self.options:
-                lines.append(("  %-*s  %s" % (width, option.spelling(), option.help)).rstrip())
+                help_text = option.help
+                if option.env:
+                    env_suffix = "[env: %s]" % option.env
+                    if help_text:
+                        help_text = help_text + " " + env_suffix
+                    else:
+                        help_text = env_suffix
+                lines.append(("  %-*s  %s" % (width, option.spelling(), help_text)).rstrip())
         return "\n".join(lines) + "\n"
